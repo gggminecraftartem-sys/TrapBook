@@ -103,7 +103,15 @@ jobs:
                   new Trap("JL: элитры", "всего 111 блоков, список в схеме",
                       "Размер: 8x7x9.\nСхема по блокам (открой в браузере):\nabfielder.com/Products/ProductDetails.php?id=11863"),
                   new Trap("JL: верстак", "всего 268 блоков, список в схеме",
-                      "Размер: 11x20x7.\nСхема по блокам (открой в браузере):\nabfielder.com/Products/ProductDetails.php?id=10327")
+                      "Размер: 11x20x7.\nСхема по блокам (открой в браузере):\nabfielder.com/Products/ProductDetails.php?id=10327"),
+                  new Trap("JL: воронка", "всего 17 блоков, список в схеме",
+                      "Размер: 3x3x3.\nСхема по блокам (открой в браузере):\nabfielder.com/Products/ProductDetails.php?id=8141"),
+                  new Trap("JL: Push-pull", "раздатчики, зелья урона, стойки для брони, заряд ветра, всего 291 блок (переделка)",
+                      "Размер: 14x17x13.\nСхема по блокам (открой в браузере):\nabfielder.com/Products/ProductDetails.php?id=12868"),
+                  new Trap("JL: 3x3", "всего 315 блоков: камень, трава, печи, 6 липких поршней и другое",
+                      "Размер: 9x5x14.\nСхема по блокам (открой в браузере):\nmineschematic.com/s/judelow-3x3-trap-d954da5f"),
+                  new Trap("JL: водная", "всего 374 блока: трава, редстоун, мох, липкие поршни и другое",
+                      "Размер: 9x11x18.\nСхема по блокам (открой в браузере):\nmineschematic.com/s/water-trap-by-judelow-3fd149b5")
               );
 
               private int selected = 0;
@@ -119,7 +127,7 @@ jobs:
                       addDrawableChild(ButtonWidget.builder(Text.literal(TRAPS.get(i).name()), b -> {
                           selected = index;
                           scroll = 0;
-                      }).dimensions(10, 24 + i * 18, 110, 16).build());
+                      }).dimensions(10, 24 + i * 14, 110, 13).build());
                   }
               }
 
