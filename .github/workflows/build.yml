@@ -1,1 +1,171 @@
 
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 9.2.1 }
+      - name: create sources
+        run: |
+          mkdir -p 'trapbook'
+          cat > 'trapbook/build.gradle' <<'END_OF_FILE'
+          plugins { id 'fabric-loom' version '1.14-SNAPSHOT' }
+          version = '1.0.0'
+          dependencies {
+              minecraft 'com.mojang:minecraft:1.21.11'
+              mappings 'net.fabricmc:yarn:1.21.11+build.4:v2'
+              modImplementation 'net.fabricmc:fabric-loader:0.18.1'
+              modImplementation 'net.fabricmc.fabric-api:fabric-api:0.141.1+1.21.11'
+          }
+          tasks.withType(JavaCompile).configureEach {
+              options.release = 21
+              options.encoding = 'UTF-8'
+          }
+          END_OF_FILE
+          mkdir -p 'trapbook'
+          cat > 'trapbook/gradle.properties' <<'END_OF_FILE'
+          org.gradle.jvmargs=-Xmx2G
+          END_OF_FILE
+          mkdir -p 'trapbook'
+          cat > 'trapbook/settings.gradle' <<'END_OF_FILE'
+          pluginManagement {
+              repositories {
+                  maven { url = 'https://maven.fabricmc.net/' }
+                  gradlePluginPortal()
+              }
+          }
+          rootProject.name = 'trapbook'
+          END_OF_FILE
+          mkdir -p 'trapbook/src/main/java/trapbook'
+          cat > 'trapbook/src/main/java/trapbook/TrapBook.java' <<'END_OF_FILE'
+          package trapbook;
+
+          import net.fabricmc.api.ClientModInitializer;
+          import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+          import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+          import net.minecraft.client.option.KeyBinding;
+          import net.minecraft.client.util.InputUtil;
+          import net.minecraft.util.Identifier;
+          import org.lwjgl.glfw.GLFW;
+
+          public class TrapBook implements ClientModInitializer {
+              @Override
+              public void onInitializeClient() {
+                  KeyBinding.Category category = KeyBinding.Category.create(Identifier.of("trapbook", "main"));
+                  KeyBinding key = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                          "key.trapbook.open", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_B, category));
+                  ClientTickEvents.END_CLIENT_TICK.register(client -> {
+                      while (key.wasPressed()) {
+                          if (client.currentScreen == null) client.setScreen(new TrapScreen());
+                      }
+                  });
+              }
+          }
+          END_OF_FILE
+          mkdir -p 'trapbook/src/main/java/trapbook'
+          cat > 'trapbook/src/main/java/trapbook/TrapScreen.java' <<'END_OF_FILE'
+          package trapbook;
+
+          import net.minecraft.client.gui.DrawContext;
+          import net.minecraft.client.gui.screen.Screen;
+          import net.minecraft.client.gui.widget.ButtonWidget;
+          import net.minecraft.text.OrderedText;
+          import net.minecraft.text.Text;
+          import java.util.ArrayList;
+          import java.util.List;
+
+          public class TrapScreen extends Screen {
+              record Trap(String name, String items, String steps) {}
+
+              private static final List<Trap> TRAPS = List.of(
+                  new Trap("Рыхлый снег", "2 ведра с рыхлым снегом, лопата",
+                      "1. В снежном биоме выкопай яму 1x1 глубиной 2.\n2. Залей оба блока рыхлым снегом.\n3. Сверху он похож на обычный снег. Жертва проваливается и замерзает. Кожаные ботинки защищают от провала."),
+                  new Trap("Яма с шипами", "1 заострённый капельник, лопата",
+                      "1. Выкопай яму 1x1 глубиной 8.\n2. На дно поставь капельник остриём вверх.\n3. Размести яму за поворотом тёмного коридора."),
+                  new Trap("Мина с плитой", "1 ТНТ, 1 блок, 1 каменная нажимная плита",
+                      "1. Выкопай яму глубиной 2.\n2. На дно поставь ТНТ, на него блок вровень с полом.\n3. На блок поставь плиту. Взрыв через 4 секунды."),
+                  new Trap("Сундук-мина", "1 сундук-ловушка, 1 ТНТ, 1 блок",
+                      "1. Выкопай яму глубиной 2.\n2. Поставь ТНТ, на него блок.\n3. На блок поставь сундук-ловушку. Открытие подожжёт ТНТ."),
+                  new Trap("Стрелы с плиты", "1 раздатчик, стрелы, 1 нажимная плита",
+                      "1. Поставь раздатчик в стену на уровне ног, лицом в проход.\n2. Заряди стрелы.\n3. Прямо перед ним поставь плиту."),
+                  new Trap("Лава с плиты", "1 раздатчик, ведро лавы, 1 нажимная плита",
+                      "1. Поставь раздатчик в стену на уровне ног, лицом в проход.\n2. Положи внутрь ведро лавы.\n3. Перед ним поставь плиту. Второе нажатие заберёт лаву обратно."),
+                  new Trap("Растяжка", "2 крюка, нить, 1 раздатчик, стрелы",
+                      "1. На противоположных стенах прохода поставь крюки.\n2. Натяни между ними нить.\n3. Вплотную к блоку, на котором висит крюк, поставь раздатчик лицом в проход и заряди стрелы.")
+              );
+
+              private int selected = 0;
+              private int scroll = 0;
+              private int maxScroll = 0;
+
+              public TrapScreen() { super(Text.literal("Библиотека ловушек")); }
+
+              @Override
+              protected void init() {
+                  for (int i = 0; i < TRAPS.size(); i++) {
+                      int index = i;
+                      addDrawableChild(ButtonWidget.builder(Text.literal(TRAPS.get(i).name()), b -> {
+                          selected = index;
+                          scroll = 0;
+                      }).dimensions(10, 28 + i * 22, 110, 20).build());
+                  }
+              }
+
+              @Override
+              public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+                  super.render(context, mouseX, mouseY, delta);
+                  context.drawCenteredTextWithShadow(textRenderer, title, width / 2, 10, 0xFFFFFFFF);
+                  Trap trap = TRAPS.get(selected);
+                  List<OrderedText> lines = new ArrayList<>();
+                  String body = trap.name() + "\n\nЧто нужно: " + trap.items() + "\n\nКак строить:\n" + trap.steps();
+                  for (String part : body.split("\n", -1)) {
+                      if (part.isEmpty()) lines.add(OrderedText.EMPTY);
+                      else lines.addAll(textRenderer.wrapLines(Text.literal(part), width - 140));
+                  }
+                  int visible = Math.max(1, (height - 40) / 11);
+                  maxScroll = Math.max(0, lines.size() - visible);
+                  scroll = Math.min(scroll, maxScroll);
+                  for (int i = 0; i < visible && i + scroll < lines.size(); i++) {
+                      context.drawTextWithShadow(textRenderer, lines.get(i + scroll), 130, 30 + i * 11, 0xFFFFFFFF);
+                  }
+              }
+
+              @Override
+              public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+                  scroll = Math.max(0, Math.min(maxScroll, scroll - (int) Math.signum(vertical)));
+                  return true;
+              }
+
+              @Override
+              public boolean shouldPause() { return false; }
+          }
+          END_OF_FILE
+          mkdir -p 'trapbook/src/main/resources/assets/trapbook/lang'
+          cat > 'trapbook/src/main/resources/assets/trapbook/lang/en_us.json' <<'END_OF_FILE'
+          { "key.trapbook.open": "Библиотека ловушек", "key.category.trapbook.main": "TrapBook" }
+          END_OF_FILE
+          mkdir -p 'trapbook/src/main/resources/assets/trapbook/lang'
+          cat > 'trapbook/src/main/resources/assets/trapbook/lang/ru_ru.json' <<'END_OF_FILE'
+          { "key.trapbook.open": "Библиотека ловушек", "key.category.trapbook.main": "TrapBook" }
+          END_OF_FILE
+          mkdir -p 'trapbook/src/main/resources'
+          cat > 'trapbook/src/main/resources/fabric.mod.json' <<'END_OF_FILE'
+          {
+            "schemaVersion": 1,
+            "id": "trapbook",
+            "version": "1.0.0",
+            "name": "TrapBook",
+            "description": "Библиотека ловушек на кнопку B",
+            "environment": "client",
+            "entrypoints": { "client": ["trapbook.TrapBook"] },
+            "depends": { "fabricloader": ">=0.18.1", "minecraft": "1.21.11", "java": ">=21", "fabric-api": "*" }
+          }
+          END_OF_FILE
+      - run: gradle -p trapbook build
+      - uses: actions/upload-artifact@v4
+        with: { name: trapbook-jar, path: trapbook/build/libs/*.jar }
